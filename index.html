@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Крестики-нолики — Telegram Mini App</title>
+    <!-- Подключаем официальный скрипт Telegram WebApp -->
+    <script src="https://telegram.org"></script>
+    <style>
+        /* Базовые переменные с фолбэком, если приложение открыто вне Telegram */
+        :root {
+            --bg-color: var(--tg-theme-bg-color, #ffffff);
+            --secondary-bg: var(--tg-theme-secondary-bg-color, #f4f4f5);
+            --text-color: var(--tg-theme-text-color, #18181b);
+            --hint-color: var(--tg-theme-hint-color, #71717a);
+            --button-color: var(--tg-theme-button-color, #2481cc);
+            --button-text: var(--tg-theme-button-text-color, #ffffff);
+            --accent-x: #ef4444;
+            --accent-o: #3b82f6;
+            --win-bg: rgba(34, 197, 94, 0.2);
+            --win-border: #22c55e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 100vh;
+            padding: 16px;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        /* Шапка с профилем игрока */
+        .header {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--secondary-bg);
+            padding: 10px 14px;
+            border-radius: 14px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--button-color);
+            color: var(--button-text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 16px;
+            object-fit: cover;
+        }
+
+        .user-name {
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        /* Переключатель режимов игры */
+        .mode-switcher {
+            width: 100%;
+            max-width: 360px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: var(--secondary-bg);
+            padding: 4px;
+            border-radius: 12px;
+            margin-top: 12px;
+        }
+
+        .mode-btn {
+            border: none;
+            background: transparent;
+            color: var(--hint-color);
+            padding: 8px;
+            border-radius: 9px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .mode-btn.active {
+            background: var(--bg-color);
+            color: var(--text-color);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        }
+
+        /* Табло счета */
+        .scoreboard {
+            width: 100%;
+            max-width: 360px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .score-card {
+            background: var(--secondary-bg);
+            padding: 10px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .score-label {
+            font-size: 12px;
+            color: var(--hint-color);
+            margin-bottom: 4px;
+        }
+
+        .score-value {
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        /* Статус игры */
+        .status {
+            margin: 16px 0;
+            font-size: 18px;
+            font-weight: 700;
+            text-align: center;
+            min-height: 24px;
+        }
+
+        /* Игровое поле 3x3 */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            width: 100%;
+            max-width: 330px;
+            aspect-ratio: 1 / 1;
+        }
+
+        .cell {
+            background: var(--secondary-bg);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+            transition: transform 0.1s ease, background-color 0.25s ease;
+        }
+
+        .cell:active:not(.taken) {
+            transform: scale(0.95);
+        }
+
+        .cell.win {
+            background: var(--win-bg);
+            box-shadow: inset 0 0 0 2px var(--win-border);
+        }
+
+        /* SVG анимация появления X и O */
+        .mark {
+            width: 56%;
+            height: 56%;
+            animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.3); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Кнопка вызова друга в чат */
+        .invite-btn {
+            width: 100%;
+            max-width: 360px;
+            margin-top: 16px;
+            padding: 12px;
+            border: none;
+            border-radius: 12px;
+            background: var(--secondary-bg);
+            color: var(--button-color);
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .invite-btn:active {
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Профиль игрока из Telegram -->
+    <div class="header">
+        <div class="user-info">
+            <div id="avatar-container" class="avatar">?</div>
+            <div>
+                <div id="user-name" class="user-name">Игрок</div>
+                <div style="font-size: 12px; color: var(--hint-color);">Крестики-нолики</div>
+            </div>
+        </div>
+        <button id="reset-score-btn" style="background: none; border: none; color: var(--hint-color); font-size: 12px; cursor: pointer;">
+            Сброс счета
+        </button>
+    </div>
+
+    <!-- Выбор режима -->
+    <div class="mode-switcher">
+        <button class="mode-btn active" data-mode="bot">🤖 Против ИИ</button>
+        <button class="mode-btn" data-mode="pvp">👥 На двоих</button>
+    </div>
+
+    <!-- Счет -->
+    <div class="scoreboard">
+        <div class="score-card">
+            <div class="score-label" id="label-x">Вы (X)</div>
+            <div class="score-value" id="score-x">0</div>
+        </div>
+        <div class="score-card">
+            <div class="score-label">Ничьи</div>
+            <div class="score-value" id="score-draw">0</div>
+        </div>
+        <div class="score-card">
+            <div class="score-label" id="label-o">Бот (O)</div>
+            <div class="score-value" id="score-o">0</div>
+        </div>
+    </div>
+
+    <!-- Статус партии -->
+    <div id="status" class="status">Ваш ход (X)</div>
+
+    <!-- Сетка 3x3 -->
+    <div id="board" class="board"></div>
+
+    <!-- Кнопка отправки вызова через Inline Query -->
+    <button id="invite-btn" class="invite-btn">
+        <span>⚔️ Вызвать друга в чате</span>
+    </button>
+
+    <script>
+        // Инициализация объекта Telegram WebApp
+        const tg = window.Telegram?.WebApp;
+
+        // Состояние игры
+        let board = Array(9).fill(null);
+        let currentPlayer = 'X';
+        let gameActive = true;
+        let gameMode = 'bot'; // 'bot' | 'pvp'
+        let scores = { X: 0, O: 0, draw: 0 };
+
+        // Все выигрышные комбинации индексов
+        const WIN_COMBINATIONS = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Горизонтали
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Вертикали
+            [0, 4, 8], [2, 4, 6]             // Диагонали
+        ];
+
+        // DOM-элементы
+        const boardEl = document.getElementById('board');
+        const statusEl = document.getElementById('status');
+        const scoreXEl = document.getElementById('score-x');
+        const scoreOEl = document.getElementById('score-o');
+        const scoreDrawEl = document.getElementById('score-draw');
+        const labelXEl = document.getElementById('label-x');
+        const labelOEl = document.getElementById('label-o');
+
+        // 1. Настройка Telegram WebApp API
+        function initTelegram() {
+            if (!tg) return;
+
+            tg.ready();  // Сообщаем клиенту, что приложение готово
+            tg.expand(); // Разворачиваем на максимальную высоту
+
+            // Настройка главной кнопки Telegram (появляется после окончания партии)
+            tg.MainButton.setText('Сыграть еще раз');
+            tg.MainButton.onClick(() => {
+                triggerHaptic('light');
+                resetGame();
+            });
+
+            // Получение данных пользователя
+            const user = tg.initDataUnsafe?.user;
+            if (user) {
+                const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
+                document.getElementById('user-name').textContent = fullName || user.username || 'Игрок';
+
+                const avatarContainer = document.getElementById('avatar-container');
+                if (user.photo_url) {
+                    avatarContainer.innerHTML = `<img src="${user.photo_url}" class="avatar" alt="Avatar">`;
+                } else {
+                    avatarContainer.textContent = (user.first_name?.[0] || 'U').toUpperCase();
+                }
+            }
+        }
+
+        // Утилита тактильного отклика (HapticFeedback)
+        function triggerHaptic(type) {
+            if (!tg?.HapticFeedback) return;
+            if (['light', 'medium', 'heavy'].includes(type)) {
+                tg.HapticFeedback.impactOccurred(type);
+            } else if (['success', 'warning', 'error'].includes(type)) {
+                tg.HapticFeedback.notificationOccurred(type);
+            }
+        }
+
+        // 2. Работа со счетом (CloudStorage с фолбэком на localStorage)
+        function loadScores() {
+            const storageKey = `ttt_scores_${gameMode}`;
+            if (tg?.CloudStorage) {
+                tg.CloudStorage.getItem(storageKey, (err, value) => {
+                    if (!err && value) {
+                        scores = JSON.parse(value);
+                    } else {
+                        scores = { X: 0, O: 0, draw: 0 };
+                    }
+                    updateScoreUI();
+                });
+            } else {
+                const saved = localStorage.getItem(storageKey);
+                scores = saved ? JSON.parse(saved) : { X: 0, O: 0, draw: 0 };
+                updateScoreUI();
+            }
+        }
+
+        function saveScores() {
+            const storageKey = `ttt_scores_${gameMode}`;
+            const data = JSON.stringify(scores);
+            if (tg?.CloudStorage) {
+                tg.CloudStorage.setItem(storageKey, data);
+            }
+            localStorage.setItem(storageKey, data);
+            updateScoreUI();
+        }
+
+        function updateScoreUI() {
+            scoreXEl.textContent = scores.X;
+            scoreOEl.textContent = scores.O;
+            scoreDrawEl.textContent = scores.draw;
+            labelXEl.textContent = gameMode === 'bot' ? 'Вы (X)' : 'Игрок 1 (X)';
+            labelOEl.textContent = gameMode === 'bot' ? 'Бот (O)' : 'Игрок 2 (O)';
+        }
+
+        // 3. Отрисовка игрового поля и фигур
+        function createBoard() {
+            boardEl.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.index = i;
+                cell.addEventListener('click', () => handleCellClick(i));
+                boardEl.appendChild(cell);
+            }
+        }
+
+        function getMarkSVG(player) {
+            if (player === 'X') {
+                return `<svg class="mark" viewBox="0 0 100 100">
+                    <line x1="20" y1="20" x2="80" y2="80" stroke="var(--accent-x)" stroke-width="14" stroke-linecap="round"/>
+                    <line x1="80" y1="20" x2="20" y2="80" stroke="var(--accent-x)" stroke-width="14" stroke-linecap="round"/>
+                </svg>`;
+            }
+            return `<svg class="mark" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="32" fill="none" stroke="var(--accent-o)" stroke-width="14"/>
+            </svg>`;
+        }
+
+        // 4. Игровая логика
+        function handleCellClick(index) {
+            if (!gameActive || board[index] !== null) return;
+            // Блокируем клик, если сейчас очередь бота
+            if (gameMode === 'bot' && currentPlayer === 'O') return;
+
+            makeMove(index, currentPlayer);
+
+            // Если игра продолжается и включен режим против бота
+            if (gameActive && gameMode === 'bot' && currentPlayer === 'O') {
+                statusEl.textContent = 'Бот думает...';
+                setTimeout(() => {
+                    const bestMove = getBestMoveMinimax(board);
+                    makeMove(bestMove, 'O');
+                }, 300); // Небольшая задержка для естественности
+            }
+        }
+
+        function makeMove(index, player) {
+            board[index] = player;
+            const cell = boardEl.children[index];
+            cell.classList.add('taken');
+            cell.innerHTML = getMarkSVG(player);
+
+            triggerHaptic('medium');
+
+            const winCombo = checkWin(board, player);
+            if (winCombo) {
+                endGame(player, winCombo);
+                return;
+            }
+
+            if (board.every(cell => cell !== null)) {
+                endGame('draw', null);
+                return;
+            }
+
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+            updateStatusText();
+        }
+
+        function updateStatusText() {
+            if (gameMode === 'bot') {
+                statusEl.textContent = currentPlayer === 'X' ? 'Ваш ход (X)' : 'Ход бота (O)';
+            } else {
+                statusEl.textContent = currentPlayer === 'X' ? 'Ходит Игрок 1 (X)' : 'Ходит Игрок 2 (O)';
+            }
+        }
+
+        function checkWin(currentBoard, player) {
+            return WIN_COMBINATIONS.find(combo =>
+                combo.every(index => currentBoard[index] === player)
+            ) || null;
+        }
+
+        function endGame(winner, winCombo) {
+            gameActive = false;
+
+            if (winner === 'draw') {
+                statusEl.textContent = '🤝 Ничья!';
+                scores.draw++;
+                triggerHaptic('warning');
+            } else {
+                winCombo.forEach(idx => boardEl.children[idx].classList.add('win'));
+                scores[winner]++;
+
+                if (gameMode === 'bot') {
+                    if (winner === 'X') {
+                        statusEl.textContent = '🎉 Вы победили!';
+                        triggerHaptic('success');
+                    } else {
+                        statusEl.textContent = '🤖 Победил бот!';
+                        triggerHaptic('error');
+                    }
+                } else {
+                    statusEl.textContent = winner === 'X' ? '🎉 Победил Игрок 1 (X)!' : '🎉 Победил Игрок 2 (O)!';
+                    triggerHaptic('success');
+                }
+            }
+
+            saveScores();
+            if (tg?.MainButton) {
+                tg.MainButton.show();
+            }
+        }
+
+        function resetGame() {
+            board = Array(9).fill(null);
+            currentPlayer = 'X';
+            gameActive = true;
+            if (tg?.MainButton) {
+                tg.MainButton.hide();
+            }
+            createBoard();
+            updateStatusText();
+        }
+
+        // 5. Алгоритм Minimax (непобедимый ИИ за 'O')
+        function getBestMoveMinimax(currentBoard) {
+            // Если первый ход бота и центр свободен — сразу занимаем его (ускоряет расчет)
+            if (currentBoard.filter(Boolean).length === 1 && currentBoard[4] === null) {
+                return 4;
+            }
+
+            let bestScore = -Infinity;
+            let move = -1;
+
+            for (let i = 0; i < 9; i++) {
+                if (currentBoard[i] === null) {
+                    currentBoard[i] = 'O';
+                    let score = minimax(currentBoard, 0, false);
+                    currentBoard[i] = null;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        move = i;
+                    }
+                }
+            }
+            return move;
+        }
+
+        function minimax(tempBoard, depth, isMaximizing) {
+            if (checkWin(tempBoard, 'O')) return 10 - depth;
+            if (checkWin(tempBoard, 'X')) return depth - 10;
+            if (tempBoard.every(cell => cell !== null)) return 0;
+
+            if (isMaximizing) {
+                let bestScore = -Infinity;
+                for (let i = 0; i < 9; i++) {
+                    if (tempBoard[i] === null) {
+                        tempBoard[i] = 'O';
+                        bestScore = Math.max(bestScore, minimax(tempBoard, depth + 1, false));
+                        tempBoard[i] = null;
+                    }
+                }
+                return bestScore;
+            } else {
+                let bestScore = Infinity;
+                for (let i = 0; i < 9; i++) {
+                    if (tempBoard[i] === null) {
+                        tempBoard[i] = 'X';
+                        bestScore = Math.min(bestScore, minimax(tempBoard, depth + 1, true));
+                        tempBoard[i] = null;
+                    }
+                }
+                return bestScore;
+            }
+        }
+
+        // 6. Обработчики кнопок интерфейса
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (btn.classList.contains('active')) return;
+                document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                gameMode = btn.dataset.mode;
+                triggerHaptic('light');
+                loadScores();
+                resetGame();
+            });
+        });
+
+        document.getElementById('reset-score-btn').addEventListener('click', () => {
+            scores = { X: 0, O: 0, draw: 0 };
+            saveScores();
+            triggerHaptic('light');
+        });
+
+        // Вызов друга через Telegram Inline Query
+        document.getElementById('invite-btn').addEventListener('click', () => {
+            triggerHaptic('light');
+            const inviteText = 'Сыграем в Крестики-нолики? 🎮';
+            if (tg?.switchInlineQuery) {
+                // Откроет выбор чата и подставит @имя_бота + запрос
+                tg.switchInlineQuery(inviteText, ['users', 'groups']);
+            } else {
+                alert('Функция доступна только при запуске внутри Telegram.');
+            }
+        });
+
+        // Запуск приложения
+        initTelegram();
+        loadScores();
+        createBoard();
+    </script>
+</body>
+</html>
